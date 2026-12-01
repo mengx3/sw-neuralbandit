@@ -1,0 +1,40 @@
+# Non-stationary setting: circular class -> action shift (1->2, ..., 7->1) every drift_period steps.
+data:
+  source: covtype
+  path: data/processed/covtype_94.npz
+environment:
+  n_actions: 7
+  drift_period: 500000                # paper schedule
+  shuffle: true
+  random_start: true
+metrics:
+  reference_accuracy: 0.93
+  final_window: 100000
+  rolling_window: 10000
+  # adaptation-speed rule (pre-registered; change only before looking at results)
+  pre_window: 20000                   # pre-drift level = mean reward over the last 20k steps before the drift
+  recovery_threshold: 0.9             # recovered when rolling reward >= 90% of pre-drift level ...
+  recovery_roll_window: 10000         # ... measured with a 10k trailing window on post-drift data ...
+  recovery_sustain: 20000             # ... and stays there for 20k more steps (before the next drift)
+  post_drift_window: 50000            # threshold-free metric: mean reward over the first 50k post-drift steps
+
+scales:
+  full:                               # 3 drifts at 500k, 1M, 1.5M
+    horizon: 2000000
+    seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    trace_every: 5000
+  fast:                               # compressed schedule: 3 drifts at 150k, 300k, 450k
+    horizon: 600000
+    seeds: [0, 1, 2]
+    trace_every: 2000
+    environment: {drift_period: 150000}
+    metrics: {final_window: 50000, rolling_window: 5000, pre_window: 10000,
+              recovery_roll_window: 5000, recovery_sustain: 10000, post_drift_window: 20000}
+  smoke:
+    horizon: 12000
+    seeds: [0, 1]
+    trace_every: 100
+    environment: {drift_period: 3000}
+    data: {source: synthetic, synthetic_n: 20000, synthetic_seed: 0}
+    metrics: {final_window: 2000, rolling_window: 500, pre_window: 1000, recovery_roll_window: 500,
+              recovery_sustain: 500, post_drift_window: 1000, reference_accuracy: null}

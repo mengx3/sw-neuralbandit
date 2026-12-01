@@ -1,0 +1,7 @@
+# Dependency pins for the project. The archived full runs used Python 3.14.4 on Linux.
+numpy==2.5.3
+scipy==1.18.1
+scikit-learn==1.9.1
+matplotlib==3.11.2
+PyYAML==6.0.3
+pytest==9.1.1

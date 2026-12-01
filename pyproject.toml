@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "swnb"
+version = "0.1.0"
+description = "Sliding-window replay extension of the NeuralBandit committee (Allesiardo et al., 2014)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scikit-learn", "matplotlib", "PyYAML"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

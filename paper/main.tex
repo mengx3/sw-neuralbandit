@@ -1,0 +1,291 @@
+\documentclass[sigconf]{acmart}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\graphicspath{{figures/}}
+\settopmatter{printacmref=false,printfolios=true}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\acmConference[Course Project]{Deep Learning for Data Science -- Final Project}{December 1, 2026}{Columbia University, New York, NY}
+\begin{document}
+\title[Sliding-Window Replay for NeuralBandit]{Sliding-Window Replay for Neural-Network Committees in Non-Stationary Contextual Bandits}
+\author{Xin Meng}
+\affiliation{\institution{Columbia University}\city{New York}\country{USA}}
+\begin{abstract}
+NeuralBandit is a contextual bandit method that uses multiple neural networks to estimate rewards based on contextual information. Although the method can learn in non-stationary environments, information learned from earlier observations may slow adaptation after a change in the reward distribution. This project reproduces the original NeuralBandit algorithms and proposes a fixed-size sliding-window replay extension to NeuralBandit2 (SW-NB2). The extension retains recent interactions and uses them for additional neural-network updates while preserving the original model-selection mechanism. We evaluate different window sizes on the Forest Cover Type dataset under stationary and non-stationary reward mappings. With a window of 5,000, SW-NB2 improves mean reward under concept drift from 69.09\% to 70.67\%, with a gain in all ten paired seeds, reducing oracle cumulative regret by 5.12\%. Full-history replay achieves the highest stationary reward but performs worse under drift. Mean recovery time improves modestly for the 5,000-sample window, although variability is substantial and early post-drift reward does not improve over the original method. Ablations examine window size, update budget and importance weighting. These results suggest that bounded replay can improve overall reward under changing environments, with additional computation and sensitivity to window size.
+\end{abstract}
+\keywords{contextual bandits, neural networks, concept drift, experience replay, EXP3}
+\maketitle
+\section{Introduction}
+Online decision systems often need to choose an action before knowing its reward. For example, a news recommendation system receives information about a user, selects an article and observes whether the user clicks on it. The system cannot observe what the same user would have done if a different article had been displayed. Contextual bandits provide a framework for this form of partial feedback and have been applied to personalized news recommendation~\cite{li2010}. An important challenge is balancing exploration of actions with limited feedback against exploitation of actions that currently appear promising.
+
+The relationship between context and reward is not necessarily constant. Users may change their interests, new content may become popular, and an action that was successful earlier may no longer be appropriate. A change in the conditional relationship between input and target is commonly described as concept drift~\cite{gama2014}. In this setting, learning from historical interactions presents a trade-off: earlier observations may improve the stability of a model, but observations collected before a drift may be less useful for the current environment.
+
+NeuralBandit, proposed by Allesiardo et al.~\cite{allesiardo2014}, is a neural contextual-bandit algorithm that does not require stationary contexts and rewards. The method trains one neural network for each action and introduces two committee variants, NeuralBandit2 (NB2) and NeuralBandit3 (NB3), to select network configurations online. The original experiments show that these models can recover after changes in the reward mapping, but the model-selection algorithms may require between 75,000 and 350,000 iterations to stabilize following drift. This motivates our investigation of whether recent experience can be used more effectively.
+
+We propose SW-NeuralBandit2 (SW-NB2), which adds a bounded replay buffer to NB2. Unlike replacing the committee with a new neural architecture, the proposed method preserves the original action and model-selection mechanisms. It changes how observed interactions are used for training by replaying a small number of recent samples at each round. Because the original algorithm learns only online, old observations influence it solely through earlier updates; the extension adds explicit, recency-limited replay rather than removing a stored history.
+
+The research question is: \emph{How does the size of a sliding window affect the trade-off between learning stability and adaptation speed in NeuralBandit under stationary and non-stationary environments?} We investigate three expectations: (i) additional replay can improve learning in stationary streams; (ii) bounded replay can outperform equally expensive full-history replay when the reward mapping changes; and (iii) the smallest window need not be the best because retaining too little information can reduce training diversity.
+
+The contributions of this project are a documented reimplementation of the three NeuralBandit variants; a fixed-window replay extension of NB2 that respects bandit feedback; an empirical comparison with the original algorithms and equal-update-budget full replay; and ablations of window size, replay budget, and importance weighting. The results support the overall reward benefit of bounded replay in the tested drifting stream, but they do not establish universally faster adaptation.
+\section{Related Work}
+\subsection{Contextual and neural bandits}
+LinUCB uses linear reward prediction and an uncertainty bonus to select actions, and its use in personalized article recommendation demonstrates the relevance of contextual bandits to web applications~\cite{li2010}. Contextual Thompson Sampling (CTS) instead samples from a distribution over reward-model parameters~\cite{agrawal2013}. Banditron is a perceptron-based online multiclass method that receives only correctness feedback~\cite{kakade2008}. These methods are useful reproduction baselines because they appear in the original NeuralBandit comparison.
+
+NeuralBandit replaces linear reward prediction with nonlinear multilayer perceptrons and uses the adversarial bandit method EXP3~\cite{auer2002} to select configurations. More recent work such as NeuralUCB uses neural prediction together with uncertainty-based exploration~\cite{zhou2020}. Our extension is different: it does not introduce an uncertainty estimator or a new action-selection rule. Its focus is the temporal scope of data used by a neural committee.
+\subsection{Non-stationarity and replay}
+Sliding-window and discounted bandit estimators have been studied in switching environments~\cite{garivier2011}. Sliding-window estimation has also been proposed for non-stationary linear stochastic bandits~\cite{cheung2019}. These studies provide motivation for limiting the influence of older feedback, although their regret guarantees do not transfer automatically to nonconvex neural networks trained by replay.
+
+Experience replay was developed in reinforcement learning to reuse observed transitions for additional training~\cite{lin1992}. The present method combines this general training idea with a finite observation window in a contextual bandit, where there is no next-state target or multi-step return. A replay record contains only the reward observed for the action that was actually selected. The contribution is the integration and empirical analysis of this mechanism in the NeuralBandit2 committee rather than a claim to invent sliding windows or experience replay.
+\section{Original NeuralBandit Method}
+\subsection{Problem definition}
+At round $t$, the environment reveals a context $x_t\in\mathbb{R}^{d}$. The learner selects $a_t\in\{1,\ldots,K\}$ and observes $r_t=r_t(a_t)\in\{0,1\}$. Rewards for unselected actions remain hidden. The objective is to maximize cumulative reward, or equivalently minimize regret relative to a specified reference policy. The reward function can change with $t$ even for identical contexts.
+\subsection{NeuralBandit1}
+For each action $k$, NB1 uses a separate one-hidden-layer multilayer perceptron. Let $U_k\in\mathbb{R}^{d\times h}$ and $v_k\in\mathbb{R}^{h}$ denote its input and output weights. With sigmoid activation $\sigma$, the predicted reward is
+\begin{equation}
+f_k(x)=\sigma\big(v_k^\top\sigma(U_k^\top x)\big).
+\end{equation}
+Let $g_t=\arg\max_k f_k(x_t)$ be the greedy action. A constant exploration factor $\gamma$ defines the action probabilities
+\begin{equation}
+p_t(k)=(1-\gamma)\mathbf{1}[k=g_t]+\gamma/K.
+\label{eq:policy}
+\end{equation}
+The action is sampled from this distribution. For the selected action, the squared-error loss is $\ell(\theta_k;x_t,r_t)=\tfrac12(f_k(x_t)-r_t)^2$. The original importance-weighted SGD update can be expressed as
+\begin{equation}
+\theta_{a_t}\leftarrow\theta_{a_t}-\frac{\lambda}{p_t(a_t)}\nabla_{\theta_{a_t}}\ell(\theta_{a_t};x_t,r_t).
+\end{equation}
+Parameters of other actions are unchanged. This maintains continuous exploration and learning instead of a separate offline exploration phase.
+\subsection{NeuralBandit2 and NeuralBandit3}
+NB2 maintains $M$ configurations, each containing $K$ action networks. A configuration specifies hidden-layer size and learning rate. Let $w_{t,m}$ denote the EXP3 weight of configuration $m$. Its selection probability is
+\begin{equation}
+q_t(m)=(1-\gamma_m)\frac{w_{t,m}}{\sum_j w_{t,j}}+\frac{\gamma_m}{M},
+\end{equation}
+where $\gamma_m$ is the common model-exploration constant. NB2 draws $m_t\sim q_t$ and then draws $a_t$ from the policy of $m_t$ in Eq.~\eqref{eq:policy}. After observing the reward, it updates the chosen action's network in every configuration. The selected configuration's EXP3 weight is updated by
+\begin{equation}
+w_{t+1,m_t}=w_{t,m_t}\exp\left(\frac{\gamma_m r_t}{M q_t(m_t)}\right).
+\end{equation}
+NB3 instead maintains one EXP3 selector for each action. Each selector chooses a configuration to score its corresponding action, and the final action is sampled using the resulting scores. This permits different configurations to be selected for different actions, at the expense of additional model-selection complexity.
+\subsection{Reproduction choices}
+Several implementation details require explicit choices. First, the original inverse-probability multiplier can reach $K/\gamma=1400$ for seven actions and $\gamma=0.005$. With the paper's sigmoid networks, large updates can cause saturation. The main experiments use $\omega(p)=\min(1/p,10)$ rather than unbounded inverse probability. This changes the estimator and may introduce bias. Literal and alternative weighting rules are tested separately.
+
+Second, NB2 uses each member's own $p_{t,m}(a_t)$ as its importance denominator by default, following one interpretation of the paper. This differs from the actual marginal logging probability $\sum_m q_t(m)p_{t,m}(a_t)$. The latter is the relevant probability for inverse-propensity weighting over the mixture, before clipping. Conditional and marginal variants are evaluated in ablations.
+
+Third, for NB3 the implementation updates only the selected action's EXP3 selector, with credit $1-(\hat r_t-r_t)^2$ for the selected model rather than the original reward alone. The paper does not fully specify the credit assignment in Algorithm 3; this is a reproduction choice, not an assertion that it is the authors' exact method. Other choices include the NB1 network size and baseline hyperparameters because the paper does not provide them. All primary comparisons involving SW-NB2 share the same NB2 implementation and clipping rule.
+\section{Proposed Method: SW-NeuralBandit2}
+\subsection{Fixed-size replay buffer}
+We maintain a first-in-first-out buffer $\mathcal{D}_t$ that stores at most $W$ interactions:
+\begin{equation}
+\mathcal{D}_t=\{(x_i,a_i,r_i,\mathbf{p}_i):\max(1,t-W+1)\le i\le t\},
+\end{equation}
+where $\mathbf{p}_i$ contains the importance denominators recorded at the time of action selection. Only observed feedback is stored. In particular, the dataset label is not supplied to the learner when its action is incorrect. Once capacity is reached, each new record replaces the oldest record.
+
+Each round includes the original current-sample update and $B$ additional sequential SGD updates on samples drawn uniformly with replacement from the buffer. All $M$ networks for the replayed action receive the corresponding update. The gradient is recomputed using current parameters, while the propensity multiplier is based on the stored probability rather than a probability reconstructed from the current policy. The committee's EXP3 update uses only the current real interaction, preventing replayed rewards from being counted as new action-selection outcomes.
+\begin{algorithm}[t]
+\caption{SW-NeuralBandit2: one interaction}
+\label{alg:swnb}
+\KwIn{committee $f_{m,k}$, EXP3 weights $w$, FIFO capacity $W$, replay count $B$}
+Observe $x_t$; sample $m_t\sim q_t$ and $a_t\sim p_{t,m_t}$\;
+Observe $r_t$ for $a_t$ only; record $\mathbf p_t$\;
+\For{$m=1,\ldots,M$}{SGD on $(x_t,a_t,r_t)$ with step $\lambda_m\omega(p_{t,m})$\;}
+Append $(x_t,a_t,r_t,\mathbf p_t)$; evict oldest if full\;
+\For{$b=1,\ldots,B$}{Draw record $(x,a,r,\mathbf p)$ uniformly from buffer\;
+\For{$m=1,\ldots,M$}{SGD on $(x,a,r)$ with step $\lambda_m\omega(p_m)$\;}}
+Update EXP3 for $m_t$ using $r_t$ only\;
+\end{algorithm}
+
+\subsection{Effect of window size}
+Once the buffer is full, a record remains available for $W$ rounds, with expected $B/W$ draws per round. Thus its expected lifetime replay count is $B$, ignoring startup and end-of-run effects. Window size controls the ages of sampled observations rather than the steady-state expected number of replays per record. Under a fixed $B$, the distribution of sample ages is uniform from zero through $W-1$ in a full buffer. Its mean is $(W-1)/2$.
+
+If the reward mapping changes at a drift point, old records may have rewards that no longer describe the current mapping. After $s$ post-drift observations have been inserted, a previously full buffer contains a fraction $\max(0,1-s/W)$ of pre-drift records. Smaller windows therefore remove those records sooner. However, a smaller buffer provides less diversity of contexts and actions, especially when exploration is infrequent. These opposing effects motivate the window-size ablation rather than assuming that the smallest window will recover fastest.
+
+Eviction removes explicit records, not their past effect on neural weights. The method does not reset weights, detect drift explicitly, or guarantee that information learned before drift is forgotten. It is applicable without knowledge of drift times. Compared with the original committee, replay adds $B$ network-update operations per round and memory proportional to $W(d+M)$ for stored contexts and propensities. Full-history replay is the equal-update-budget control; it stores all interactions and samples them uniformly without age-based eviction.
+\section{Experimental Setup}
+\subsection{Dataset and reward stream}
+We use the UCI Forest Cover Type dataset~\cite{covertype}, containing 581,012 examples, ten continuous features and 44 binary features. Following the source paper, each continuous variable is encoded into five binary indicators using quantile bins, yielding 94 features per context. Tied feature values can lead to unequal bin occupancies. The seven cover types define seven actions. The environment returns reward one if the selected action matches the current mapped class and zero otherwise.
+
+For each seed the dataset is shuffled once, a random starting position is selected, and the examples are replayed cyclically. The same seed supplies the same context stream and drift schedule across methods. In stationary experiments the class-to-action mapping remains fixed. In non-stationary experiments the mapping is circularly shifted by one class at each drift, preserving the context stream but changing which action is rewarded. This controlled setup isolates an abrupt change in reward conditional on context. It does not model actual user behavior.
+\begin{table}[t]
+\caption{Experiment configurations. Full horizons are our choices; the full drift interval follows the source paper.}
+\label{tab:settings}\centering\small
+\begin{tabular}{lrr}\toprule
+Setting & Full & Reduced \\ \midrule
+Stationary horizon & 1,000,000 & 300,000\\
+Drifting horizon & 2,000,000 & 600,000\\
+Drift interval & 500,000 & 150,000\\
+Random seeds & 10 & 3\\
+Final reward window & 100,000 & 50,000\\
+Rolling reward window & 10,000 & 5,000\\
+Pre-drift window & 20,000 & 10,000\\
+Recovery rolling window & 10,000 & 5,000\\
+Recovery sustain steps & 20,000 & 10,000\\
+Early post-drift window & 50,000 & 20,000\\\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Models and configurations}
+The main committee contains 15 configurations, the Cartesian product of hidden sizes $\{1,5,25,50,100\}$ and learning rates $\{0.01,0.1,1\}$. Each action has its own network within each configuration. We initialize weights uniformly in $(-0.5,0.5)$, omit biases, and use sigmoid activations and manual backpropagation in vectorized NumPy. Action exploration is $\gamma=0.005$ and model exploration is $\gamma_m=0.1$. NB1 uses 25 hidden units and learning rate 0.1.
+
+The reproduction comparison includes NB1, NB2, NB3, LinUCB (exploration coefficient 0.5), disjoint linear CTS (sampling scale 0.25), Banditron (exploration 0.05), and uniform random action selection. LinUCB and CTS both use regularization 1. These baseline settings are implementation choices. The main extension comparison uses $W\in\{500,1000,5000\}$ and $B=2$, alongside original NB2 and full-history replay with the same replay count. The reduced-scale ablations also include $W=100,2000,20000$, $B=1,4$, and alternative importance weights and propensity rules.
+
+Table~\ref{tab:settings} distinguishes the full runs from reduced-scale runs. The original paper does not state the full experimental horizon, so we select one million stationary rounds and two million drifting rounds. Full experiments use seeds 0--9; reduced-scale experiments use seeds 0--2. Reduced runs compress the drift interval and metric windows, so their absolute recovery times should not be directly compared with full-run times.
+\subsection{Metrics}
+Average reward is $\bar r=T^{-1}\sum_{t=1}^T r_t$. Final-window reward is the mean over the last evaluation window. Oracle cumulative regret is
+\begin{equation}
+R_T=\sum_{t=1}^T(1-r_t)=T(1-\bar r).
+\end{equation}
+The environment knows the correct action, but this information is available only for evaluation. Consequently, regret and average reward are mathematically redundant at a fixed horizon. We report both for interpretability and comparability. The original study uses a 93\% offline reference classifier. Our reference-style regret is $R_T^{\mathrm{ref}}=0.93T-\sum_t r_t$, which uses the published accuracy as a constant, not a reproduction of its unspecified classifier.
+
+For each drift we calculate the pre-drift mean reward $L$. Recovery time is the first end point of a post-drift trailing mean that reaches $0.9L$ and remains above that threshold for the configured sustain interval. Events that fail to recover before the next drift are counted separately. Mean recovery time is conditional on recovery and is aggregated across seeds; it must be interpreted together with recovery counts. Since the threshold depends on each method's prior reward, we also report the mean reward during the first fixed post-drift interval. This prevents a weak method with an easily reached threshold from being mistaken for a strong adaptive learner.
+
+We report means and population standard deviations across seeds (for recovery time, across all drift events), plus update counts, buffer allocation and descriptive wall-clock runtimes. Since all methods share each seed's context stream and drift times, we compare them with paired two-sided tests over seeds (paired $t$-test and Wilcoxon signed-rank; with ten seeds the minimum Wilcoxon $p$ is 0.002).
+\section{Results}
+\subsection{Reproduction of the original results}
+\begin{table}[t]
+\caption{Stationary final-window reward (percent): published results versus reimplementation. Mean and SD over ten seeds for our runs. A dash indicates an unreported value.}
+\label{tab:repro}\centering\small
+\begin{tabular}{lrr}\toprule
+Method & Published & Reimplementation \\\midrule
+NB1 & -- & $75.98\pm0.18$\\
+NB2 & 76 & $75.50\pm0.31$\\
+NB3 & 73 & $37.05\pm27.13$\\
+LinUCB & 72 & $72.02\pm0.13$\\
+CTS & 73 & $71.99\pm0.12$\\
+Banditron & 57 & $58.05\pm0.70$\\
+Random & -- & $14.26\pm0.11$\\\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{stationary_full_reproduce_rolling_reward.pdf}
+\caption{Stationary reproduction: rolling reward over one million interactions. The original committee behavior is reproduced more closely for NB2 than NB3.}\label{fig:repro}
+\end{figure}
+Table~\ref{tab:repro} compares stationary final-window reward with the accuracy reported in the original paper~\cite{allesiardo2014}. NB2 reaches 75.50\%, close to the published 76\%. LinUCB, CTS and Banditron are within approximately one percentage point of the reported results. Random action selection yields approximately $1/7$, providing a sanity check for the seven-action environment. Figure~\ref{fig:repro} shows the learning trajectories.
+
+The main exception is NB3. Its mean final-window reward is 37.05\%, with a standard deviation of 27.13 percentage points, far below the published 73\%. Its behavior is sensitive to seed and the model-selection credit rule. We cannot identify the cause of the discrepancy conclusively from the available experiments. In particular, the prediction-quality credit rule and the clipped update differ from the original formulation. Thus, the reproduction is partial, and we do not claim that NB3's reported robustness has been replicated.
+\begin{table}[t]\centering\small
+\caption{Full non-stationary reproduction. Mean reward and early post-drift reward are percentages; recovery is in thousands of interactions.}
+\label{tab:driftrepro}
+\begin{tabular}{lrrrr}\toprule
+Method & Reward & Post-drift & Recovery & Count\\\midrule
+NB1 & 60.37 & 39.94 & 131.1 & 25/30\\
+NB2 & 69.09 & 46.25 & 65.5 & 30/30\\
+NB3 & 39.71 & 27.32 & 170.6 & 17/30\\
+LinUCB & 47.89 & 13.61 & 279.7 & 17/30\\
+CTS & 45.88 & 11.27 & 314.9 & 18/30\\
+Banditron & 56.57 & 51.18 & 29.9 & 30/30\\
+Random & 14.28 & 14.26 & 10.0 & 30/30\\\bottomrule
+\end{tabular}
+\end{table}
+In the drifting stream (Table~\ref{tab:driftrepro}), NB2 obtains the highest average reward among the reproduction baselines, with successful recovery in all thirty drift events. LinUCB and CTS perform substantially worse after drift, consistent with their accumulation of historical linear-model statistics. Banditron recovers more quickly under the relative threshold and achieves higher early post-drift reward than NB2, but has lower overall reward. The random baseline illustrates the weakness of using recovery time alone: it reaches its low pre-drift reward threshold immediately once a complete rolling window is available. NB3 remains substantially below NB2, in contrast to the source paper's reported non-stationary result. These observations motivate using NB2 as the basis for the extension.
+\subsection{Main comparison: stationary stream}
+\begin{table}[t]\centering\small
+\caption{Full stationary comparison. Mean reward and final-window reward in percent; regret in thousands. Reward columns show mean $\pm$ SD across ten seeds; regret is the mean.}
+\label{tab:stat}
+\begin{tabular}{lrrr}\toprule
+Method & Reward & Final reward & Regret\\\midrule
+NB2 & $72.90\pm0.19$ & $75.50\pm0.31$ & 271.0\\
+SW-500 & $74.60\pm0.18$ & $77.10\pm0.28$ & 254.0\\
+SW-1000 & $74.75\pm0.28$ & $77.26\pm0.61$ & 252.5\\
+SW-5000 & $75.08\pm0.22$ & $77.76\pm0.35$ & 249.2\\
+Full replay & $75.71\pm0.34$ & $78.47\pm0.47$ & 242.9\\\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{stationary_full_compare_cum_regret.pdf}
+\caption{Oracle cumulative regret in the full stationary experiment. All replay methods improve on NB2; full-history replay obtains the lowest final regret.}\label{fig:stat}
+\end{figure}
+Table~\ref{tab:stat} shows that all three sliding-window variants improve average reward relative to NB2 in the stationary environment. The 5,000-record variant achieves 75.08\% average reward, an increase of 2.17 percentage points over NB2, while final-window reward reaches 77.76\%. Every replay variant exceeds NB2 in all ten paired seeds (Wilcoxon $p=0.002$). Full-history replay performs best at 75.71\% average reward and 78.47\% final-window reward. In the absence of drift, old observations continue to describe the same reward mapping. Maintaining a larger history can therefore be useful rather than harmful. Figure~\ref{fig:stat} shows the cumulative effect of these reward differences.
+
+Because replay adds updates, the comparison with NB2 alone cannot isolate the role of recent memory; full-history replay, with the same update budget and more history, is the informative control. The stationary results suggest that replay itself can improve performance, but restricting it to a fixed-size window is not inherently advantageous when the environment remains stable.
+\subsection{Main comparison: non-stationary stream}
+\begin{table*}[t]\centering\small
+\caption{Full non-stationary comparison (two million rounds, ten seeds). Reward columns are percentages; regret is in thousands; recovery is in thousands of steps. Mean $\pm$ SD across seeds (recovery: across the 30 drift events). All methods recover in 30/30 events under the relative threshold.}
+\label{tab:main}
+\begin{tabular}{lrrrrrr}\toprule
+Method & Mean reward & Final reward & Oracle regret & Post-drift reward & Recovery & Updates/step\\\midrule
+NB2 & $69.09\pm0.24$ & $72.47\pm0.55$ & $618.2\pm4.7$ & $46.25\pm2.98$ & $65.5\pm34.0$ & 1\\
+SW-500 & $68.84\pm0.76$ & $72.67\pm0.30$ & $623.2\pm15.2$ & $42.87\pm3.71$ & $87.0\pm45.6$ & 3\\
+SW-1000 & $69.34\pm0.80$ & $72.89\pm0.22$ & $613.1\pm16.0$ & $42.79\pm3.66$ & $76.4\pm35.8$ & 3\\
+SW-5000 & $70.67\pm0.54$ & $74.59\pm0.50$ & $586.5\pm10.9$ & $45.33\pm2.82$ & $61.4\pm34.3$ & 3\\
+Full replay & $64.87\pm0.55$ & $70.34\pm0.30$ & $702.5\pm11.1$ & $26.13\pm2.37$ & $233.1\pm94.3$ & 3\\\bottomrule
+\end{tabular}
+\end{table*}
+\begin{figure*}[t]\centering
+\includegraphics[width=.49\textwidth]{nonstationary_full_compare_rolling_reward.pdf}\hfill
+\includegraphics[width=.49\textwidth]{nonstationary_full_compare_cum_regret.pdf}
+\caption{Full non-stationary comparison. Left: rolling reward with periodic concept drift. Right: oracle cumulative regret. The trajectories show the cost of replaying outdated observations in the full-history control.}\label{fig:drift}
+\end{figure*}
+Table~\ref{tab:main} presents the main non-stationary results. SW-5000 obtains the highest average reward (70.67\%) among the tested methods. Relative to NB2, the increase is 1.58 percentage points, and oracle regret decreases from 618,186 to 586,532 (5.12\%). The gain is positive in all ten paired seeds (paired $t$-test $p<10^{-5}$; Wilcoxon $p=0.002$). In contrast, SW-1000 ($+0.25$ points, $p=0.33$) and SW-500 ($-0.25$ points, $p=0.41$) do not differ significantly from NB2. These results indicate that simply adding a buffer does not guarantee improvement. The capacity matters.
+
+Full-history replay has substantially lower reward (64.87\%) than either NB2 or SW-5000 despite using the same update budget as the sliding-window methods. The 5,000-record window improves average reward over full replay by 5.80 percentage points, again in all ten paired seeds (Wilcoxon $p=0.002$). The contrast with stationary performance is consistent with the hypothesis that outdated experience can be harmful in a changing reward environment. Since the methods differ in the retention rule under an equal replay count, this comparison provides more direct evidence for the value of recency than a comparison with NB2 alone.
+
+Figure~\ref{fig:drift} shows reward drops following each circular class shift and subsequent recovery. Full-history replay recovers more slowly, consistent with continued sampling of interactions associated with earlier class mappings. The bounded methods eventually remove these records from explicit memory. However, they can still replay stale observations immediately after each drift.
+
+The evidence for faster recovery relative to NB2 is mixed. SW-5000 reduces mean recovery time from 65,525 to 61,405 interactions, a descriptive reduction of 6.29\%. Both methods recover in all thirty events, but their standard deviations are large (33,968 and 34,290 steps). Moreover, the first 50,000 post-drift interactions yield 45.33\% reward for SW-5000 versus 46.25\% for NB2. The two smaller windows have slower mean recovery and lower early reward. Paired over the 30 drift events, SW-5000 recovers faster than NB2 in 19 events, but the difference is not significant (paired $t$-test $p=0.57$; Wilcoxon $p=0.30$), and neither is the difference in early post-drift reward ($-0.92$ points, $p=0.59$). Thus the clearest improvement is overall reward and cumulative regret, not consistent improvement in immediate adaptation.
+\subsection{Window-size ablation}
+\begin{table}[t]\centering\small
+\caption{Reduced-scale window-size ablation, three seeds. Average reward in percent; recovery in thousands of steps. All methods recover in 9/9 events.}
+\label{tab:window}
+\begin{tabular}{lrrr}\toprule
+Method & Stationary & Drifting & Recovery\\\midrule
+NB2 & 69.67 & 66.90 & 27.6\\
+SW-100 & 71.13 & 64.49 & 37.4\\
+SW-500 & 71.41 & 66.58 & 26.5\\
+SW-1000 & 71.41 & 67.14 & 24.3\\
+SW-2000 & 71.54 & 67.50 & 25.8\\
+SW-5000 & 71.64 & 67.75 & 25.7\\
+SW-20000 & 71.90 & 67.76 & 32.5\\
+Full replay & 72.26 & 61.30 & 85.1\\\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{nonstationary_fast_ablation_window_window_recovery_mean.pdf}
+\caption{Window-size sensitivity of recovery time at reduced scale. Error bars reflect seed variability.}\label{fig:window}
+\end{figure}
+We evaluate six fixed capacities from 100 to 20,000 records using the reduced-scale configuration. As Table~\ref{tab:window} shows, the stationary mean reward tends to increase as more experiences are retained, with full replay again performing best. Under drift, the smallest window (100) produces lower reward than NB2, while the medium and large windows produce higher reward. Increasing capacity from 5,000 to 20,000 changes mean reward only from 67.75\% to 67.76\%, while recovery becomes slower.
+
+Figure~\ref{fig:window} indicates that the relationship between window size and recovery is not monotonic. The 1,000-record window has the lowest mean recovery time among the tested reduced-scale replay methods, whereas the 5,000-record window gives the best mean recovery among the full-scale replay configurations. The different drift intervals, evaluation windows and seed counts make these results unsuitable for identifying a universal optimum. They do support the need to balance replay diversity against age. Very small windows discard old feedback quickly but limit useful experience, whereas very large windows keep pre-drift feedback in replay for longer.
+\subsection{Replay update budget}
+\begin{table}[t]\centering\small
+\caption{Reduced-scale drifting update-budget ablation. Mean reward in percent; recovery in thousands of steps.}
+\label{tab:budget}
+\begin{tabular}{lrrr}\toprule
+Method & $B$ & Reward & Recovery\\\midrule
+SW-1000 & 1 & 66.81 & 26.1\\
+SW-1000 & 2 & 67.14 & 24.3\\
+SW-1000 & 4 & 65.54 & 37.4\\
+Full replay & 1 & 63.16 & 62.8\\
+Full replay & 2 & 61.30 & 85.1\\
+Full replay & 4 & 54.97 & 94.0\\\bottomrule
+\end{tabular}
+\end{table}
+Increasing the number of replayed observations is not always beneficial. At $W=1000$, two replays per interaction give higher mean reward than either one or four replays (Table~\ref{tab:budget}). For full-history replay, increasing $B$ from one to four decreases reward from 63.16\% to 54.97\%. The latter configuration recovers in only eight of nine events; its recovery average excludes the unrecovered event. These results are consistent with extra updates amplifying outdated feedback when the retention policy is poorly suited to the environment. They also show that additional computation alone does not explain the main improvement. At each of the three replay budgets, bounded replay outperforms full-history replay in the reduced-scale drifting experiment.
+\subsection{Importance weighting and propensity}
+In the reduced stationary stream, NB2 with the paper's unclipped weights achieves only $56.52\pm0.98$\% average reward, compared with $67.81\pm0.28$\% when clipping at 100 and $69.67\pm0.18$\% when clipping at 10. This is consistent with instability from large gradients, although saturation is not measured directly in the full runs. Removing importance weighting entirely achieves $72.70\pm0.06$\%, exceeding the chosen clipped rule. Consequently, clipping at 10 should be understood as a shared reproduction choice rather than an empirically optimal weighting strategy. An unweighted model is an important candidate for future full-scale evaluation.
+
+The propensity ablation further reveals sensitivity to how model probabilities are used. In the reduced drifting environment, marginal propensity yields 68.01\% reward for NB2 compared with 66.90\% for the default per-model rule. With the 1,000-record window, the corresponding results are 68.36\% and 67.14\%. Marginal propensity also improves early post-drift reward relative to the respective default configuration. Disabling importance weighting only on replay produces 66.38\%, while using the unclipped rule for both online and replay updates achieves 46.88\% and recovers in only four of nine events. These are exploratory reduced-scale results; we retain the same default weighting in the primary comparison so that differences in replay retention are not confounded by different weighting rules. Because marginal propensity changes both the online and replay updates, the ablation does not isolate their individual effects.
+\subsection{Resource cost}
+\begin{table}[t]\centering\small
+\caption{Full non-stationary resource usage. Mean wall time per run and allocated replay-buffer memory from saved summaries.}
+\label{tab:cost}
+\begin{tabular}{lrrr}\toprule
+Method & Updates/step & Time (min) & Buffer (MB)\\\midrule
+NB2 & 1 & 3.0 & 0\\
+SW-500 & 3 & 5.6 & 0.08\\
+SW-1000 & 3 & 5.6 & 0.16\\
+SW-5000 & 3 & 5.6 & 0.82\\
+Full replay & 3 & 5.2 & 328.06\\\bottomrule
+\end{tabular}
+\end{table}
+Table~\ref{tab:cost} shows a clear cost trade-off. SW-5000 requires roughly 1.86 times the wall time of NB2 in the saved runs. Its advantage relative to full replay is bounded memory: the allocated buffer is 0.82 MB rather than 328.06 MB, with comparable measured runtime. These numbers refer only to buffer storage and do not represent total process memory. For long-running systems, a fixed capacity prevents replay storage from growing with the number of interactions.
+\section{Discussion and Limitations}
+The main result is that the usefulness of replay depends on the environment. In the stationary stream, retaining all observations provides the highest reward. In the drifting stream, the bounded window of 5,000 yields better reward than either full replay or the original NB2 implementation. This is consistent with retaining enough diversity for learning while reducing repeated updates on obsolete rewards. It does not establish that a particular window size is optimal for other tasks.
+
+Several limitations remain. First, the reproduction does not match the original NB3 result, and the primary NB2 baseline uses clipped importance weighting. Results should therefore be attributed to the documented reimplementation rather than a bit-for-bit reproduction. Second, the experiments use one dataset and synthetic circular label changes. Actual web systems may have gradual drift, changing contexts, delayed rewards, new actions or recurring preferences. A full-history buffer might be useful for recurring concepts under a suitable sampling rule.
+
+Third, replay uses logged importance denominators and the default per-model probabilities are not the actual mixture logging propensities. Clipping further alters the update. No unbiasedness or theoretical regret guarantee is claimed for the extension. Fourth, the original comparison uses one update per interaction, while the extension uses three; equal-budget full replay addresses part of the confounding but a repeated-current-sample control could isolate the value of diverse replay more thoroughly. Fifth, the recovery criterion is relative to each learner's pre-drift performance, and the large variability limits strong conclusions about adaptation speed. Hypothesis tests cover only the full-scale comparisons, which use ten seeds; the reduced-scale ablations have only three seeds and a compressed drift schedule, so we treat them as exploratory.
+
+Future work could investigate adaptive window capacities that respond to detected drift, recency-weighted sampling rather than hard eviction, and separate adjustment of the EXP3 weights after a distribution change. Additional comparisons with modern non-stationary contextual-bandit methods, including sliding-window linear bandits, would strengthen the evaluation beyond the historical reproduction baselines. Testing on multiple datasets with more seeds would help determine how robust the observed improvement is.
+\section{Conclusion}
+This project reproduces the main behavior of NeuralBandit2 and several classical contextual-bandit baselines, while documenting the unsuccessful reproduction of NeuralBandit3. We extend NB2 with fixed-size sliding-window replay to investigate the relationship between historical memory and adaptation to changing rewards. In the full drifting experiment, SW-NB2 with a window of 5,000 improves mean reward from 69.09\% to 70.67\% in every paired seed and reduces oracle cumulative regret by 5.12\%. Full-history replay performs best without drift but substantially worse when the reward mapping changes. The ablations show that the smallest window and the largest replay budget are not necessarily preferable. Overall, bounded replay provides a practical reward and memory trade-off in the tested setting, while the evidence for faster recovery remains limited and the additional computational cost must be considered.
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+\end{document}

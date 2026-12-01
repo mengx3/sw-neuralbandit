@@ -1,0 +1,107 @@
+# Method library. Each method = type defaults (below) <- method overrides.
+# Paper values (Allesiardo et al. 2014, Sec. 5): gamma (action exploration) = 0.005,
+# gamma_model (model exploration) = 0.1, committee = hidden {1,5,25,50,100} x lr {0.01,0.1,1}.
+# Values marked "ours" are NOT given in the paper and were chosen by us.
+#
+# IMPORTANT deviation (see README "Deviations"): the paper's update divides the step by
+# P(k) with gamma = 0.005, i.e. weights up to K/gamma = 1400. In our synthetic sanity
+# checks this saturates single networks (NB1 h=25 falls below random). Main methods
+# therefore clip the importance weight at 10 (iw_clip: 10); the paper-literal variants
+# (*_paper, iw_clip: null) are kept and compared in the `ablation_iw` group.
+# Verify this choice on Forest Cover with `ablation_iw` before the large runs.
+
+defaults:
+  nb1:
+    gamma: 0.005
+    importance: ips        # paper Eq. 1: step = lr / P(k)
+    iw_clip: 10            # ours (paper: no clipping -> see *_paper methods)
+    bias: false            # paper: N = dim(X)*C + C connections, no biases
+  nb2:
+    gamma: 0.005
+    gamma_model: 0.1
+    hidden_grid: [1, 5, 25, 50, 100]
+    lr_grid: [0.01, 0.1, 1.0]
+    importance: ips
+    iw_clip: 10            # ours (paper: null)
+    bias: false
+    propensity: per_model  # each member uses its own P_m(k) (literal reading of the paper)
+  nb3:
+    gamma: 0.005
+    gamma_model: 0.1
+    hidden_grid: [1, 5, 25, 50, 100]
+    lr_grid: [0.01, 0.1, 1.0]
+    importance: ips
+    iw_clip: 10            # ours (paper: null)
+    bias: false
+    propensity: policy     # all members use the realised NB3 action probability
+    exp3_reward: accuracy  # ours: credit 1-(y_hat-r)^2; "reward" = literal Eq. 3 (see README)
+  linucb: {alpha: 0.5, reg: 1.0}      # ours
+  cts: {v: 0.25, reg: 1.0}            # ours
+  banditron: {gamma: 0.05}            # ours
+  random: {}
+
+# replay block (SW-NeuralBandit):
+#   capacity: W (FIFO window) or null (= full history, no age-based eviction)
+#   batch:    replayed samples per step (update budget; keep equal across replay methods)
+#   every:    replay every n steps
+#   importance: logged (use propensities stored at logging time) | none
+#   include_current: also do the original online update on the current interaction
+methods:
+  random:    {type: random, label: "Random"}
+  nb1:       {type: nb1, hidden: 25, lr: 0.1, label: "NeuralBandit1 (h=25, lr=0.1)"}   # NB1 config: ours
+  nb2:       {type: nb2, label: "NeuralBandit2"}
+  nb3:       {type: nb3, label: "NeuralBandit3"}
+  # paper-literal importance weighting (no clipping)
+  nb1_paper: {type: nb1, hidden: 25, lr: 0.1, iw_clip: null, label: "NB1 (paper IW)"}
+  nb2_paper: {type: nb2, iw_clip: null, label: "NB2 (paper IW)"}
+  nb3_paper: {type: nb3, iw_clip: null, label: "NB3 (paper IW)"}
+  nb3_literal: {type: nb3, exp3_reward: reward, label: "NB3 (EXP3 credited with reward)"}
+  linucb:    {type: linucb, label: "LinUCB"}
+  cts:       {type: cts, label: "CTS"}
+  banditron: {type: banditron, label: "Banditron"}
+
+  # ---- proposed method: SW-NeuralBandit2 (window-size study) ----
+  sw_nb2_w100:   {type: nb2, replay: {capacity: 100,   batch: 2}, label: "SW-NB2 W=100"}
+  sw_nb2_w500:   {type: nb2, replay: {capacity: 500,   batch: 2}, label: "SW-NB2 W=500"}
+  sw_nb2_w1000:  {type: nb2, replay: {capacity: 1000,  batch: 2}, label: "SW-NB2 W=1000"}
+  sw_nb2_w2000:  {type: nb2, replay: {capacity: 2000,  batch: 2}, label: "SW-NB2 W=2000"}
+  sw_nb2_w5000:  {type: nb2, replay: {capacity: 5000,  batch: 2}, label: "SW-NB2 W=5000"}
+  sw_nb2_w20000: {type: nb2, replay: {capacity: 20000, batch: 2}, label: "SW-NB2 W=20000"}
+  full_replay_nb2: {type: nb2, replay: {capacity: null, batch: 2}, label: "Full-history replay NB2"}
+
+  # ---- update-budget ablation (same window, different replay batch) ----
+  sw_nb2_w1000_b1: {type: nb2, replay: {capacity: 1000, batch: 1}, label: "SW-NB2 W=1000 B=1"}
+  sw_nb2_w1000_b4: {type: nb2, replay: {capacity: 1000, batch: 4}, label: "SW-NB2 W=1000 B=4"}
+  full_replay_nb2_b1: {type: nb2, replay: {capacity: null, batch: 1}, label: "Full replay B=1"}
+  full_replay_nb2_b4: {type: nb2, replay: {capacity: null, batch: 4}, label: "Full replay B=4"}
+
+  # ---- importance-weighting / propensity ablation ----
+  nb2_marginal:    {type: nb2, propensity: marginal, label: "NB2 (marginal propensity)"}
+  nb2_conditional: {type: nb2, propensity: conditional, label: "NB2 (conditional propensity)"}
+  nb2_clip100:     {type: nb2, iw_clip: 100, label: "NB2 (IW clip 100)"}
+  nb2_noiw:        {type: nb2, importance: none, label: "NB2 (no IW)"}
+  sw_nb2_w1000_paper: {type: nb2, iw_clip: null, replay: {capacity: 1000, batch: 2}, label: "SW-NB2 W=1000 (paper IW)"}
+  sw_nb2_w1000_noiw:     {type: nb2, replay: {capacity: 1000, batch: 2, importance: none}, label: "SW-NB2 W=1000 (replay w/o IW)"}
+  sw_nb2_w1000_marginal: {type: nb2, propensity: marginal, replay: {capacity: 1000, batch: 2}, label: "SW-NB2 W=1000 (marginal)"}
+
+  # ---- optional: replay on NeuralBandit3 ----
+  sw_nb3_w1000: {type: nb3, replay: {capacity: 1000, batch: 2}, label: "SW-NB3 W=1000"}
+
+  # ---- baseline tuning (pick on the stationary fast scale, then fix) ----
+  linucb_a0.1: {type: linucb, alpha: 0.1, label: "LinUCB a=0.1"}
+  linucb_a1:   {type: linucb, alpha: 1.0, label: "LinUCB a=1"}
+  cts_v0.1:    {type: cts, v: 0.1, label: "CTS v=0.1"}
+  cts_v0.5:    {type: cts, v: 0.5, label: "CTS v=0.5"}
+  banditron_g0.01: {type: banditron, gamma: 0.01, label: "Banditron g=0.01"}
+  banditron_g0.1:  {type: banditron, gamma: 0.1,  label: "Banditron g=0.1"}
+
+groups:
+  reproduce: [nb1, nb2, nb3, linucb, cts, banditron, random]
+  compare:   [nb2, sw_nb2_w500, sw_nb2_w1000, sw_nb2_w5000, full_replay_nb2]
+  ablation_window: [nb2, sw_nb2_w100, sw_nb2_w500, sw_nb2_w1000, sw_nb2_w2000, sw_nb2_w5000, sw_nb2_w20000, full_replay_nb2]
+  ablation_budget: [sw_nb2_w1000_b1, sw_nb2_w1000, sw_nb2_w1000_b4, full_replay_nb2_b1, full_replay_nb2, full_replay_nb2_b4]
+  ablation_iw: [nb1_paper, nb1, nb2_paper, nb2, nb2_clip100, nb2_noiw, nb3_paper, nb3]
+  ablation_propensity: [nb2, nb2_marginal, nb2_conditional, sw_nb2_w1000, sw_nb2_w1000_marginal, sw_nb2_w1000_noiw, sw_nb2_w1000_paper]
+  ablation_nb3: [nb3, nb3_literal, sw_nb3_w1000]
+  baseline_tuning: [linucb_a0.1, linucb, linucb_a1, cts_v0.1, cts, cts_v0.5, banditron_g0.01, banditron, banditron_g0.1]
+  demo: [nb2, sw_nb2_w1000]

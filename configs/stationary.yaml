@@ -1,0 +1,30 @@
+# Stationary setting: fixed class -> action reward mapping.
+data:
+  source: covtype                     # covtype | synthetic
+  path: data/processed/covtype_94.npz
+environment:
+  n_actions: 7
+  drift_period: null                  # no drift
+  shuffle: true                       # dataset shuffled once per seed, replayed in a loop
+  random_start: true                  # random starting position per seed (paper)
+metrics:
+  reference_accuracy: 0.93            # paper's offline classifier; "auto" = results/offline_reference.json
+  final_window: 100000                # paper reports accuracy over the last 100k predictions
+  rolling_window: 10000               # rolling-reward curves
+
+scales:
+  full:                               # paper-like scale (horizon not stated in the paper; ours)
+    horizon: 1000000
+    seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    trace_every: 5000
+  fast:                               # reduced scale for the deadline; report as such
+    horizon: 300000
+    seeds: [0, 1, 2]
+    trace_every: 2000
+    metrics: {final_window: 50000, rolling_window: 5000}
+  smoke:                              # synthetic data, seconds; for CI / sanity only
+    horizon: 6000
+    seeds: [0, 1]
+    trace_every: 100
+    data: {source: synthetic, synthetic_n: 20000, synthetic_seed: 0}
+    metrics: {final_window: 2000, rolling_window: 500, reference_accuracy: null}
