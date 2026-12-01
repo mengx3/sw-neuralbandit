@@ -1,0 +1,16 @@
+\begin{table*}[t]
+\centering\small
+\caption{nonstationary setting, fast scale (mean ± std over 3 seeds).}
+\label{tab:nonstationary_fast_compare}
+\begin{tabular}{lrrrrrrrrrrr}
+\toprule
+Method & Avg. reward & Final-window reward & Cum. regret (oracle) & Cum. regret (ref.) & Post-drift reward & Recovery (steps) & Recovered & Updates/step & Runtime (min) & Peak RSS (MB) & Buffer (MB) \\
+\midrule
+NeuralBandit2 & 0.6690 $\pm$ 0.0012 & 0.7036 $\pm$ 0.0048 & 198{,}587 $\pm$ 736 & 156{,}587 $\pm$ 736 & 0.5107 $\pm$ 0.0133 & 27{,}592 $\pm$ 7{,}021 & 9/9 & 1.00 $\pm$ 0.00 & 0.9 $\pm$ 0.0 & 106 $\pm$ 0 & 0.00 $\pm$ 0.00 \\
+SW-NB2 W=500 & 0.6658 $\pm$ 0.0100 & 0.7061 $\pm$ 0.0030 & 200{,}550 $\pm$ 6{,}026 & 158{,}550 $\pm$ 6{,}026 & 0.4499 $\pm$ 0.0211 & 26{,}484 $\pm$ 10{,}271 & 9/9 & 3.00 $\pm$ 0.00 & 1.8 $\pm$ 0.0 & 107 $\pm$ 0 & 0.08 $\pm$ 0.00 \\
+SW-NB2 W=1000 & 0.6714 $\pm$ 0.0030 & 0.7118 $\pm$ 0.0060 & 197{,}183 $\pm$ 1{,}808 & 155{,}183 $\pm$ 1{,}808 & 0.4645 $\pm$ 0.0156 & 24{,}300 $\pm$ 8{,}960 & 9/9 & 3.00 $\pm$ 0.00 & 1.9 $\pm$ 0.0 & 107 $\pm$ 0 & 0.16 $\pm$ 0.00 \\
+SW-NB2 W=5000 & 0.6775 $\pm$ 0.0075 & 0.7253 $\pm$ 0.0020 & 193{,}472 $\pm$ 4{,}484 & 151{,}472 $\pm$ 4{,}484 & 0.4565 $\pm$ 0.0334 & 25{,}689 $\pm$ 9{,}408 & 9/9 & 3.00 $\pm$ 0.00 & 1.9 $\pm$ 0.0 & 107 $\pm$ 0 & 0.82 $\pm$ 0.00 \\
+Full-history replay NB2 & 0.6130 $\pm$ 0.0029 & 0.6828 $\pm$ 0.0042 & 232{,}209 $\pm$ 1{,}738 & 190{,}209 $\pm$ 1{,}738 & 0.3051 $\pm$ 0.0257 & 85{,}084 $\pm$ 31{,}049 & 9/9 & 3.00 $\pm$ 0.00 & 1.9 $\pm$ 0.0 & 206 $\pm$ 0 & 98.42 $\pm$ 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table*}

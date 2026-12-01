@@ -1,0 +1,17 @@
+\begin{table*}[t]
+\centering\small
+\caption{nonstationary setting, fast scale (mean ± std over 3 seeds).}
+\label{tab:nonstationary_fast_ablation_budget}
+\begin{tabular}{lrrrrrrrrrrr}
+\toprule
+Method & Avg. reward & Final-window reward & Cum. regret (oracle) & Cum. regret (ref.) & Post-drift reward & Recovery (steps) & Recovered & Updates/step & Runtime (min) & Peak RSS (MB) & Buffer (MB) \\
+\midrule
+SW-NB2 W=1000 B=1 & 0.6681 $\pm$ 0.0056 & 0.7026 $\pm$ 0.0046 & 199{,}119 $\pm$ 3{,}347 & 157{,}119 $\pm$ 3{,}347 & 0.4610 $\pm$ 0.0255 & 26{,}062 $\pm$ 13{,}616 & 9/9 & 2.00 $\pm$ 0.00 & 1.6 $\pm$ 0.0 & 106 $\pm$ 0 & 0.16 $\pm$ 0.00 \\
+SW-NB2 W=1000 & 0.6714 $\pm$ 0.0030 & 0.7118 $\pm$ 0.0060 & 197{,}183 $\pm$ 1{,}808 & 155{,}183 $\pm$ 1{,}808 & 0.4645 $\pm$ 0.0156 & 24{,}300 $\pm$ 8{,}960 & 9/9 & 3.00 $\pm$ 0.00 & 1.9 $\pm$ 0.0 & 107 $\pm$ 0 & 0.16 $\pm$ 0.00 \\
+SW-NB2 W=1000 B=4 & 0.6554 $\pm$ 0.0070 & 0.7082 $\pm$ 0.0026 & 206{,}769 $\pm$ 4{,}183 & 164{,}769 $\pm$ 4{,}183 & 0.4133 $\pm$ 0.0298 & 37{,}422 $\pm$ 13{,}750 & 9/9 & 5.00 $\pm$ 0.00 & 2.5 $\pm$ 0.1 & 107 $\pm$ 0 & 0.16 $\pm$ 0.00 \\
+Full replay B=1 & 0.6316 $\pm$ 0.0079 & 0.6866 $\pm$ 0.0007 & 221{,}029 $\pm$ 4{,}768 & 179{,}029 $\pm$ 4{,}768 & 0.3498 $\pm$ 0.0116 & 62{,}831 $\pm$ 30{,}217 & 9/9 & 2.00 $\pm$ 0.00 & 1.4 $\pm$ 0.0 & 206 $\pm$ 0 & 98.42 $\pm$ 0.00 \\
+Full-history replay NB2 & 0.6130 $\pm$ 0.0029 & 0.6828 $\pm$ 0.0042 & 232{,}209 $\pm$ 1{,}738 & 190{,}209 $\pm$ 1{,}738 & 0.3051 $\pm$ 0.0257 & 85{,}084 $\pm$ 31{,}049 & 9/9 & 3.00 $\pm$ 0.00 & 1.9 $\pm$ 0.0 & 206 $\pm$ 0 & 98.42 $\pm$ 0.00 \\
+Full replay B=4 & 0.5497 $\pm$ 0.0122 & 0.6612 $\pm$ 0.0176 & 270{,}203 $\pm$ 7{,}309 & 228{,}203 $\pm$ 7{,}309 & 0.1657 $\pm$ 0.0310 & 94{,}043 $\pm$ 26{,}364 & 8/9 & 5.00 $\pm$ 0.00 & 2.4 $\pm$ 0.0 & 206 $\pm$ 0 & 98.42 $\pm$ 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table*}

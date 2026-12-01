@@ -1,0 +1,6 @@
+method,label,n_seeds,avg_reward_mean,avg_reward_std,final_window_reward_mean,final_window_reward_std,cum_regret_oracle_mean,cum_regret_oracle_std,cum_regret_reference_mean,cum_regret_reference_std,updates_per_step_mean,updates_per_step_std,runtime_min_mean,runtime_min_std,peak_rss_mb_mean,peak_rss_mb_std,buffer_mb_mean,buffer_mb_std
+nb2,"NeuralBandit2",3,0.69667,0.00182511,0.712793,0.00430628,90999,547.533,69999,547.533,1,0,0.483245,0.0145156,98.1536,0.349274,0,0
+sw_nb2_w500,"SW-NB2 W=500",3,0.714111,0.000676387,0.73818,0.000670721,85766.7,202.916,64766.7,202.916,3,0,0.858158,0.00147194,98.5977,0.114064,0.082016,0
+sw_nb2_w1000,"SW-NB2 W=1000",3,0.714116,0.00108481,0.739307,0.00151123,85765.3,325.444,64765.3,325.444,3,0,0.878041,0.0249379,98.681,0.041626,0.164032,0
+sw_nb2_w5000,"SW-NB2 W=5000",3,0.71644,0.000384255,0.743213,0.00334043,85068,115.276,64068,115.276,3,0,0.885793,0.0154204,99.1927,0.0915727,0.82016,0
+full_replay_nb2,"Full-history replay NB2",3,0.722624,0.00457417,0.7515,0.00111008,83212.7,1372.25,62212.7,1372.25,3,0,0.873499,0.00868075,147.37,0.148278,49.2096,0

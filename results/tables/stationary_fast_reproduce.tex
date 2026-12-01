@@ -1,0 +1,18 @@
+\begin{table*}[t]
+\centering\small
+\caption{stationary setting, fast scale (mean ± std over 3 seeds).}
+\label{tab:stationary_fast_reproduce}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Method & Avg. reward & Final-window reward & Cum. regret (oracle) & Cum. regret (ref.) & Updates/step & Runtime (min) & Peak RSS (MB) & Buffer (MB) \\
+\midrule
+NeuralBandit1 (h=25, lr=0.1) & 0.6990 $\pm$ 0.0011 & 0.7150 $\pm$ 0.0042 & 90{,}295 $\pm$ 318 & 69{,}295 $\pm$ 318 & 1.00 $\pm$ 0.00 & 0.2 $\pm$ 0.0 & 95 $\pm$ 0 & 0.00 $\pm$ 0.00 \\
+NeuralBandit2 & 0.6967 $\pm$ 0.0018 & 0.7128 $\pm$ 0.0043 & 90{,}999 $\pm$ 548 & 69{,}999 $\pm$ 548 & 1.00 $\pm$ 0.00 & 0.5 $\pm$ 0.0 & 98 $\pm$ 0 & 0.00 $\pm$ 0.00 \\
+NeuralBandit3 & 0.4306 $\pm$ 0.1848 & 0.4242 $\pm$ 0.2252 & 170{,}831 $\pm$ 55{,}425 & 149{,}831 $\pm$ 55{,}425 & 1.00 $\pm$ 0.00 & 0.4 $\pm$ 0.0 & 99 $\pm$ 0 & 0.00 $\pm$ 0.00 \\
+LinUCB & 0.7148 $\pm$ 0.0007 & 0.7191 $\pm$ 0.0010 & 85{,}569 $\pm$ 208 & 64{,}569 $\pm$ 208 & 0.00 $\pm$ 0.00 & 0.2 $\pm$ 0.0 & 95 $\pm$ 0 & 0.00 $\pm$ 0.00 \\
+CTS & 0.7140 $\pm$ 0.0008 & 0.7180 $\pm$ 0.0009 & 85{,}808 $\pm$ 250 & 64{,}808 $\pm$ 250 & 0.00 $\pm$ 0.00 & 0.2 $\pm$ 0.0 & 95 $\pm$ 0 & 0.00 $\pm$ 0.00 \\
+Banditron & 0.5612 $\pm$ 0.0050 & 0.5714 $\pm$ 0.0087 & 131{,}653 $\pm$ 1{,}510 & 110{,}653 $\pm$ 1{,}510 & 0.00 $\pm$ 0.00 & 0.1 $\pm$ 0.0 & 95 $\pm$ 0 & 0.00 $\pm$ 0.00 \\
+Random & 0.1426 $\pm$ 0.0002 & 0.1427 $\pm$ 0.0005 & 257{,}218 $\pm$ 49 & 236{,}218 $\pm$ 49 & 0.00 $\pm$ 0.00 & 0.0 $\pm$ 0.0 & 94 $\pm$ 0 & 0.00 $\pm$ 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -1,0 +1,8 @@
+{
+  "classifier": "RandomForest(n_estimators=100)",
+  "features": "binary94",
+  "test_size": 0.2,
+  "seed": 0,
+  "test_accuracy": 0.8841682228513894,
+  "fit_sec": 7.979295492172241
+}
